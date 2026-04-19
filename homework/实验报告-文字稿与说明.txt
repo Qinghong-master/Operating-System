@@ -1,0 +1,77 @@
+操作系统原理实验报告 — 文字稿与说明
+========================================
+对应模板：(24X班-学号-姓名)-操作系统原理-实验报告.doc
+源码目录：homework/lab-report/
+
+【封面】在 Word 中填写：学院、专业班级、姓名、学号；指导教师按模板为郑志军。
+
+【共同要求】流程图请勿手画拍照；可用 Word「插入→SmartArt→流程」或 Visio/Draw.io 按下文文字结构绘制。
+程序代码粘贴到报告时：五号、Times New Roman、单倍行距。
+运行结果：截图内文字不超过小四号。
+
+----------------------------------------
+实验1 进程管理
+----------------------------------------
+一、实验目的、二、实验内容、三、实验要求：与模板一致，可直接保留。
+
+四、程序说明与流程图（文字结构，供重画流程图）
+
+1）管道通信（exp1_pipe.c）
+- 说明：pipe 创建无名管道；fork 两次得到子进程 p1、p2。两子进程关闭读端，分别向管道写入规定英文字符串；父进程关闭写端，循环 read 直至 EOF，打印子进程写入内容；waitpid 回收子进程。
+- 流程图要点：开始 → pipe → fork p1 →（子 p1：关读端、write、关写端、exit）→ 父 fork p2 →（子 p2：同上）→ 父关写端 → read 循环打印 → wait ×2 → 结束。
+
+2）软中断通信（exp1_signal.c）
+- 说明：父进程 sigaction(SIGINT) 在 Ctrl-C 时向两子进程分别发 SIGUSR1、SIGUSR2；子进程在创建后将 SIGINT 设为忽略，避免与父进程同时被中断；分别捕捉 SIGUSR1/SIGUSR2 打印指定句子后退出；父进程 wait 两个子进程后打印 Parent process is killed!
+- 流程图要点：开始 → 注册父进程 SIGINT 处理 → fork p1 →（子：忽略 SIGINT、注册 SIGUSR1、pause 循环）→ 父 fork p2 →（子：忽略 SIGINT、注册 SIGUSR2、pause）→ 父 waitpid×2 → 打印父进程结束 → 结束。另画小支：SIGINT → kill 子进程。
+
+五、程序代码：分别粘贴 exp1_pipe.c、exp1_signal.c 全文。
+
+六、运行与结果（自行截图）
+- 编译（Linux 或 WSL）：
+  cd homework/lab-report
+  make exp1_pipe exp1_signal
+- 运行：./exp1_pipe；./exp1_signal 后按一次 Ctrl-C。
+- 分析要点：管道写端需在子进程关闭后父进程读端才 EOF；子进程忽略 SIGINT 才能保证由父进程统一转发用户自定义信号。
+
+----------------------------------------
+实验2 线程管理
+----------------------------------------
+四、程序说明与流程图
+- 说明：固定长度环形缓冲区；pthread_mutex 保护 count/in/out；条件变量 not_full / not_empty：生产者满则 wait，空槽则 signal 消费者；消费者空则 wait，取走数据则 signal 生产者。至少 2 个生产者线程与 2 个消费者线程（源码中可改宏）。
+- 流程图：生产者路径「加锁→while 满 wait(not_full)→入队→signal(not_empty)→解锁」；消费者「加锁→while 空 wait(not_empty)→出队→signal(not_full)→解锁」。
+
+五、程序代码：exp2_producer_consumer.c（与 homework/线程.c 内容一致，便于你单文件打开）。
+
+六、运行：make exp2_producer_consumer && ./exp2_producer_consumer
+分析：说明互斥锁与条件变量如何避免满/空时忙等；可简述与进程版 PV 的对应关系。
+
+----------------------------------------
+实验3 进程通信
+----------------------------------------
+四、程序说明与流程图
+- 说明：客户 msgget(key, IPC_CREAT) 创建消息队列；msgsnd 发送类型 1、正文为客户 pid；msgrcv 阻塞接收类型为自身 pid 的回复，正文为服务器 pid。服务器 msgget(key, 0) 接入队列；sigaction 注册 SIGINT/SIGTERM/SIGHUP，在 cleanup 中 msgctl(IPC_RMID) 删队列并退出；循环 msgrcv(类型 1) 打印客户 pid，再 msgsnd 类型为客户 pid、正文为服务器 pid。
+- 流程图：客户「创建队列→发送 type1→接收 type=己 pid」；服务器「接入队列→注册信号→循环：收 type1→发 type=客户 pid」；信号分支「cleanup 删队列」。
+
+五、程序代码：exp3_msg_client.c、exp3_msg_server.c。
+
+六、运行（两个终端，Linux/WSL）：
+  终端1：./exp3_msg_client   （先创建队列并阻塞在接收）
+  终端2：./exp3_msg_server   （收到后回复；Ctrl-C 删队列）
+  或先起服务器会失败（队列未创建），须客户先 IPC_CREAT。
+分析：对比管道与消息队列：消息带类型、可跨进程异步缓冲；IPC_RMID 防止队列泄漏。
+
+----------------------------------------
+实验4 存储管理
+----------------------------------------
+四、程序说明与流程图
+- 说明：按题目规则在 [0,319] 上随机生成 320 条指令地址序列；每 10 条指令对应虚存一页，得到页访问串；用户内存帧数从 4 到 32 变化，分别统计 FIFO、LRU、OPT、LFU、NUR（时钟/二次机会，教材中 NUR 与 OPT 混写处按 NUR 实现）的缺页次数，命中率 = 1 - 缺页率。
+- 流程图：产生指令序列 → 转页号序列 → 对每种算法、每种帧数模拟访问 → 输出缺页率/命中率。
+
+五、部分程序代码：报告只需粘贴一种算法核心函数（建议 LRU 或 FIFO），完整工程见 exp4_paging.c。
+
+六、运行：make exp4_paging && ./exp4_paging
+  固定随机种子复现：./exp4_paging -s 12345
+分析：帧数增加命中率上升；OPT 为理论下界；FIFO 可能出现 Belady；LRU 通常优于 FIFO；LFU 对突发访问可能不如 LRU。结合本机打印表简要讨论即可。
+
+----------------------------------------
+将以上内容分段复制到 Word 对应「程序说明」「流程图」「结果分析」；截图替换「程序运行结果」占位。
